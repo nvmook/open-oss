@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="https://capsule-render.vercel.app/api?type=waving&height=220&color=0:1b2a6b,100:e0457b&text=open-oss&fontColor=ffffff&fontSize=80&animation=fadeIn&desc=Русско-английская%20модель%20с%20нуля&descAlignY=68" width="100%" alt="open-oss">
+<img src="https://capsule-render.vercel.app/api?type=waving&height=220&color=0:1b2a6b,100:e0457b&text=open-oss&fontColor=ffffff&fontSize=64&fontAlignY=34&animation=fadeIn&desc=Русско-английская%20модель%20с%20нуля&descSize=18&descAlignY=60" width="100%" alt="open-oss">
 
 ![параметры](https://img.shields.io/badge/параметры-100M-e0457b?style=for-the-badge)
 ![архитектура](https://img.shields.io/badge/архитектура-Llama-1b2a6b?style=for-the-badge)
