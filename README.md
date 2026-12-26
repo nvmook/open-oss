@@ -13,13 +13,13 @@
 
 ## ⚠️ Discontinuation Notice
 
-This project has been discontinued.
+**This project has been discontinued.
 
-Development and maintenance have officially stopped. No further updates, bug fixes, or new features are planned.
+**Development and maintenance have officially stopped. No further updates, bug fixes, or new features are planned.
 
-The repository remains available for archival and reference purposes.
+**The repository remains available for archival and reference purposes.
 
-Thank you to everyone who supported this project.
+**Thank you to everyone who supported this project.
 
 ## ✨ Что внутри
 
