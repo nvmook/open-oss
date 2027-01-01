@@ -44,5 +44,3 @@ class MiniDatasetTest(unittest.TestCase):
         self.assertTrue(ds.is_repetitive("the same four words " * 40))
         self.assertFalse(ds.is_repetitive("This is a normal paragraph. " * 3))
 
-    def test_kernel_ships_data(self):
-        self.assertIn('"data"', (ROOT / "scripts" / "kaggle_remote.py").read_text())

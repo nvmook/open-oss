@@ -6,6 +6,8 @@ from qorgpt.dataset import doc_text, iter_local, iter_rows, pretrain_doc, to_mes
 from qorgpt.tokenizer import Tokenizer, train_tokenizer
 from qorgpt.utils import load_config, log, work_dir
 
+from qorgpt.actions import require_actions
+require_actions()
 cfg = load_config()
 argparse.ArgumentParser(description="SentencePiece BPE").parse_args()
 out = work_dir() / "tokenizer"

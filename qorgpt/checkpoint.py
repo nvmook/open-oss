@@ -10,8 +10,6 @@ from .utils import sha256_file
 
 def rng_state():
     s = {"python": random.getstate(), "numpy": np.random.get_state(), "torch": torch.get_rng_state()}
-    if torch.cuda.is_available():
-        s["cuda"] = torch.cuda.get_rng_state()
     return s
 
 
@@ -19,8 +17,6 @@ def set_rng_state(s):
     random.setstate(s["python"])
     np.random.set_state(s["numpy"])
     torch.set_rng_state(s["torch"].cpu())
-    if "cuda" in s and torch.cuda.is_available():
-        torch.cuda.set_rng_state(s["cuda"].cpu())
 
 
 def _side(p):

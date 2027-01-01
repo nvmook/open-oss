@@ -76,15 +76,6 @@ class BenchTest(unittest.TestCase):
         self.assertEqual(sorted(api.blobs), ["benchmarks.json", "luna-0.2.pt", "manifest.json"])
         self.assertIn("benchmarks.json", json.loads(api.blobs["manifest.json"])["files"])
 
-    def test_kernels_are_valid_python(self):
-        sys.path.insert(0, str(ROOT / "scripts"))
-        import kaggle_remote as k
-        with tempfile.TemporaryDirectory() as d:
-            for repo in (None, "o/r"):
-                meta = k.build_kernel(Path(d), "u", "full", 1, "t", repo)
-                ast.parse((Path(d) / "train.py").read_text())
-            self.assertTrue(meta["id"].endswith("-bench"))
-
     def test_table_keeps_partial_results(self):
         text = b.markdown_table({"tasks": {"mbpp": {**row(0), "chance": None}}, "errors": {"mmlu_ru": "boom"}})
         self.assertIn("| mbpp |", text)

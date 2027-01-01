@@ -26,8 +26,8 @@ data:
     - {name: logic_en, path: meta-math/MetaMathQA, format: chat, share: 0.025}
     - {name: logic_ru, path: ZeroAgency/ru-big-russian-dataset, format: chat, topics: [math], share: 0.025}
 train:
-  batch: 32            # последовательностей на один optimizer step (все GPU вместе)
-  micro_batch: 8       # на одной GPU; при OOM уменьшается автоматически
+  batch: 32
+  micro_batch: 8
   lr: 5.0e-4
   min_lr: 5.0e-5
   warmup: 300

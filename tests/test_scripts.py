@@ -9,7 +9,7 @@ from test_publish import FakeGitHub
 
 class ScriptsTest(unittest.TestCase):
     def test_all_files_compile(self):
-        for folder in ("qorgpt", "scripts", "kaggle", "tests"):
+        for folder in ("qorgpt", "scripts", "tests"):
             for f in (ROOT / folder).glob("*.py"):
                 compile(f.read_text(encoding="utf-8"), str(f), "exec")
 

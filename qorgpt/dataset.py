@@ -136,7 +136,7 @@ def open_stream(path, config=None, file=None, skip=0):
     except Exception as e:
         raise DatasetUnavailable(
             f"Источник '{path}' ({config or file or 'default'}) недоступен: {type(e).__name__}: {e}\n"
-            "Замена НЕ выполняется автоматически. Проверьте сеть (Kaggle: Internet ON) и HF_TOKEN. "
+            "Замена НЕ выполняется автоматически. Проверьте сеть и HF_TOKEN. "
             "Альтернативу (например, другую конфигурацию или дамп) впишите в configs/*.yaml сами.") from e
 
 

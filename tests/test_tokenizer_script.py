@@ -31,7 +31,7 @@ class TokenizerScriptTest(unittest.TestCase):
             seen["corpus"] = open(corpus, encoding="utf-8").read()
 
         with tempfile.TemporaryDirectory() as d, mock.patch.dict(
-                os.environ, {"QORGPT_WORK": d, "QORGPT_SMOKE": "1"}), \
+                os.environ, {"GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "github-hosted", "GITHUB_JOB": "train_cpu", "GITHUB_EVENT_NAME": "workflow_dispatch", "QORGPT_WORK": d, "QORGPT_SMOKE": "1"}), \
                 mock.patch.object(ds, "iter_rows", rows), \
                 mock.patch("qorgpt.tokenizer.train_tokenizer", fake_train), \
                 mock.patch("qorgpt.tokenizer.Tokenizer", FakeTok), \

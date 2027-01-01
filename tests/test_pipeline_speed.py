@@ -75,6 +75,6 @@ class PipelineTest(unittest.TestCase):
         data = [(x, y), (x[:2], y[:2]), (x[:3], y[:3])]
         expected = torch.nn.functional.cross_entropy(
             model(torch.cat([a for a, _ in data])), torch.cat([b for _, b in data]))
-        loss = validate(model, data, 2, 2, 0, 1, torch.device("cpu"), False)
+        loss = validate(model, data, 2, 2)
         self.assertAlmostEqual(loss, expected.item(), places=5)
         self.assertTrue(model.training)
