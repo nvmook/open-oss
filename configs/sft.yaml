@@ -14,7 +14,7 @@ data:
     - {name: alpaca, path: IlyaGusev/ru_turbo_alpaca, file: ru_turbo_alpaca.jsonl.zst, lang: ru, max_examples: 200000}
     # код в чате только как ответ на просьбу о коде; доля намеренно небольшая и не участвует в балансе
     - {name: python, path: flytech/python-codes-25k, file: python-codes-25k.jsonl, lang: code, intro_input: true, max_examples: 5000}
-    # свои примеры: LowLLM, личность Luna, объяснения Python (текст -> код -> текст), факты. Дополняйте data/mini/*.jsonl
+    # свои примеры: LowLLM, личность qorgpt-oss, объяснения Python (текст -> код -> текст), факты. Дополняйте data/mini/*.jsonl
     - {name: mini, path: local, local: "data/mini/*.jsonl", lang: mixed, repeat: 1, max_examples: 100000}
 train:
   epochs: 3

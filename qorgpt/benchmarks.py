@@ -85,7 +85,7 @@ def run_lm_eval(model, tok, limit):
     import lm_eval
     from lm_eval.api.model import LM
 
-    class LunaLM(LM):
+    class QorGPTLM(LM):
         def loglikelihood(self, requests):
             return score_pairs(model, tok, [encode_pair(tok, *r.args, model.cfg["max_seq_len"])
                                             for r in requests])
@@ -96,7 +96,7 @@ def run_lm_eval(model, tok, limit):
         def generate_until(self, requests):
             raise NotImplementedError
 
-    results = lm_eval.simple_evaluate(model=LunaLM(), tasks=list(TASKS), limit=limit)
+    results = lm_eval.simple_evaluate(model=QorGPTLM(), tasks=list(TASKS), limit=limit)
     return parse_results(results["results"])
 
 

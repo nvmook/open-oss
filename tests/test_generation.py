@@ -17,10 +17,10 @@ class GenerationTest(unittest.TestCase):
     def test_eos_and_cache(self):
         import torch
         from qorgpt.generation import generate
-        from qorgpt.model import Luna
+        from qorgpt.model import QorGPT
         from test_model import TINY
         torch.manual_seed(0)
-        m = Luna(TINY)
+        m = QorGPT(TINY)
         a = generate(m, [1, 2, 3], 8, temperature=0, use_cache=True)
         self.assertEqual(a, generate(m, [1, 2, 3], 8, temperature=0, use_cache=False))
         self.assertEqual(generate(m, [1, 2, 3], 8, eos_ids=(a[0],), temperature=0), [])

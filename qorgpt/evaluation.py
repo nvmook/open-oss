@@ -5,7 +5,7 @@ import torch
 
 from . import checkpoint as ckpt
 from .generation import find_loop, generate
-from .model import Luna
+from .model import QorGPT
 from .probes import CALCULATORS, FRUIT_REQUESTS, OUTPUT_CASES, RECALL, calculator_structure
 from .tokenizer import Tokenizer
 from .utils import read_json, work_dir, write_json
@@ -33,10 +33,10 @@ EXPLAIN_FIRST = ("explain_input", "what_python_ru")  # сначала слова
 
 def load_model(path, device=None):
     device = device or ("cuda" if torch.cuda.is_available() else "cpu")
-    data = ckpt.load(path)
+    data = ckpt.load(path, weights_only=True)
     if data is None:
         raise FileNotFoundError(path)
-    model = Luna(data["config"]["model"]).to(device)
+    model = QorGPT(data["config"]["model"]).to(device)
     model.load_state_dict(data["model"])
     return model.eval(), data["config"]
 

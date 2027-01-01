@@ -1,4 +1,4 @@
-"""Luna: decoder-only Llama-style модель."""
+"""QorGPT: decoder-only Llama-style модель."""
 import torch
 import torch.nn.functional as F
 from torch import nn
@@ -44,7 +44,7 @@ class Block(nn.Module):
         return x + self.ffn(self.ffn_norm(x)), new_cache
 
 
-class Luna(nn.Module):
+class QorGPT(nn.Module):
     def __init__(self, cfg: dict):
         super().__init__()
         self.cfg = dict(cfg)

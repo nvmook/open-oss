@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="760" height="312" viewBox="0 0 760 312" role="img" aria-labelledby="title desc">
-  <title id="title">Luna pretraining mix</title>
+  <title id="title">qorgpt-oss pretraining mix</title>
   <desc id="desc">Target token counts by source group from configs/pretraining.yaml, in millions.</desc>
   <rect width="760" height="312" rx="14" fill="#141728"/>
   <g font-family="Inter, Arial, sans-serif" font-size="19" fill="#f3f2fa">

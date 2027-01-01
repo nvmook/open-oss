@@ -19,7 +19,7 @@ class ScriptsTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             dist = Path(d) / "dist"
             dist.mkdir()
-            for n in ("sol-1.1.pt", "sol-1.1.safetensors", "sol-1.1-f16.gguf", "sol-1.1-q8_0.gguf",
+            for n in ("qorgpt-oss-1.1.pt", "qorgpt-oss-1.1.safetensors", "qorgpt-oss-1.1-f16.gguf", "qorgpt-oss-1.1-q8_0.gguf",
                       "tokenizer.model", "tokenizer_config.json", "config.json", "evaluation.txt"):
                 (dist / n).write_bytes(n.encode())
             write_json(dist / "gguf_report.json", {"files": {"f16": {"ok": True}, "q8_0": {"ok": True}}})
@@ -27,12 +27,12 @@ class ScriptsTest(unittest.TestCase):
                                                   "sft": {"best_val_loss": 2.0}})
             write_json(dist / "benchmarks.json", {"tasks": {"piqa": {
                 "metric": "acc_norm", "value": 52.72, "stderr": 1.16, "chance": 50}}})
-            env = {"QORGPT_WORK": d, "QORGPT_SMOKE": "0", "QORGPT_MODEL_NAME": "Sol",
+            env = {"QORGPT_WORK": d, "QORGPT_SMOKE": "0",
                    "QORGPT_MODEL_VERSION": "1.1", "QORGPT_RELEASE_TYPE": "prerelease",
                    "GITHUB_TOKEN": "x", "GITHUB_ACTIONS": "true"}
             with mock.patch.dict(os.environ, env), mock.patch.object(sys, "argv", ["p", "--repo", "o/r"]), \
                     mock.patch.object(g, "GitHub", lambda t, r: real(t, r, api)):
                 runpy.run_path(str(ROOT / "scripts" / "publish_release.py"), run_name="__main__")
         rel = api.releases[0]
-        self.assertEqual((rel["tag_name"], rel["prerelease"], rel["draft"]), ("sol-v1.1", True, False))
+        self.assertEqual((rel["tag_name"], rel["prerelease"], rel["draft"]), ("qorgpt-oss-v1.1", True, False))
         self.assertIn("| piqa | acc_norm | 52.72% |", rel["body"])

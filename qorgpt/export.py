@@ -23,7 +23,7 @@ def export_weights():
     state = {k: v.detach().cpu().contiguous() for k, v in model.state_dict().items()}
     torch.save({"model": state, "config": cfg}, out / f"{model_id()}.pt")
     st = {k: v for k, v in state.items() if not (cfg["model"]["tie_weights"] and k == "lm_head.weight")}
-    save_file(st, out / f"{model_id()}.safetensors", metadata={"format": "pt", "arch": "qorgpt-luna"})
+    save_file(st, out / f"{model_id()}.safetensors", metadata={"format": "pt", "arch": "qorgpt-oss"})
     back = load_file(out / f"{model_id()}.safetensors")
     if back.keys() != st.keys() or any(not torch.equal(back[k], st[k]) for k in st):
         raise RuntimeError("проверка safetensors не пройдена")

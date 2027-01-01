@@ -14,8 +14,8 @@ class Tok:
 
 class ReleaseTest(unittest.TestCase):
     def test_model_id(self):
-        with mock.patch.dict(os.environ, {"QORGPT_MODEL_NAME": "Sol", "QORGPT_MODEL_VERSION": "1.1"}):
-            self.assertEqual(model_id(), "sol-1.1")
+        with mock.patch.dict(os.environ, {"QORGPT_MODEL_VERSION": "1.1"}):
+            self.assertEqual(model_id(), "qorgpt-oss-1.1")
         with mock.patch.dict(os.environ, {"QORGPT_MODEL_VERSION": "1; rm"}):
             with self.assertRaises(ValueError):
                 model_id()

@@ -11,7 +11,7 @@ from .utils import ROOT, log, read_json, write_json
 
 ROLE_MAP = {"human": "user", "gpt": "assistant", "bot": "assistant"}
 BAD_LABELS = {"bad", "wrong", "incorrect", "trash"}
-# чужие модели и компании: диалоги с ними учили бы Luna называть себя Claude/GPT
+# чужие модели и компании: диалоги с ними учили бы qorgpt-oss называть себя Claude/GPT
 IDENTITY_RE = re.compile(r"\b(Anthropic|OpenAI|ChatGPT|GPT-?\d|Claude|Gemini|Mistral|Qwen|DeepSeek|Saiga|Vikhr)\b", re.I)
 
 

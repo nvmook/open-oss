@@ -8,36 +8,90 @@ on:
         options: [mini, configured]
         default: mini
         required: true
+      sessions:
+        description: "Maximum sessions including this one (1–20)"
+        type: number
+        default: 3
+        required: true
+      resume_run:
+        description: "Previous paused run ID (blank for a new training)"
+        type: string
+        required: false
 permissions:
+  actions: read
   contents: read
 jobs:
   train_cpu:
+    outputs:
+      paused: ${{ steps.train.outputs.paused }}
     runs-on: ubuntu-latest
     timeout-minutes: 350
     env:
       QORGPT_SMOKE: ${{ inputs.profile == 'mini' && '1' || '0' }}
+      RESUME_RUN: ${{ inputs.resume_run }}
       OMP_NUM_THREADS: "2"
       MKL_NUM_THREADS: "2"
     steps:
+      - name: Validate request and reserve 40 minutes for saving
+        env:
+          SESSIONS: ${{ inputs.sessions }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$SESSIONS" =~ ^([1-9]|1[0-9]|20)$ ]]
+          [[ "$GITHUB_REF_TYPE" == branch ]]
+          echo "QORGPT_DEADLINE=$(($(date +%s) + 310 * 60))" >> "$GITHUB_ENV"
+          if [[ -n "$RESUME_RUN" ]]; then
+            [[ "$RESUME_RUN" =~ ^[0-9]+$ ]]
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RESUME_RUN" |
+              jq -e '.event == "workflow_dispatch" and .head_sha == env.GITHUB_SHA and
+                     .path == ".github/workflows/train.yml" and .head_branch == env.GITHUB_REF_NAME'
+          fi
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+      - uses: actions/download-artifact@v4
+        if: inputs.resume_run != ''
+        with:
+          name: resume-${{ inputs.profile }}
+          path: work
+          run-id: ${{ inputs.resume_run }}
+          github-token: ${{ github.token }}
       - name: Install CPU PyTorch
         run: |
           python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
           python -m pip install -r requirements.txt
           python -c "import torch; assert torch.version.cuda is None and torch.version.hip is None"
+      - name: Prepare configured tokenizer
+        if: inputs.profile == 'configured'
+        run: python scripts/train_tokenizer.py
+      - uses: actions/cache@v4
+        if: inputs.profile == 'configured'
+        with:
+          path: work/data
+          key: cpu-data-${{ github.sha }}-${{ hashFiles('work/tokenizer/tokenizer.model') || github.run_id }}
       - name: Prepare configured datasets
         if: inputs.profile == 'configured'
-        run: |
-          python scripts/train_tokenizer.py
-          python scripts/prepare_data.py
+        run: python scripts/prepare_data.py
       - name: Pretrain, fine-tune and export
+        id: train
         run: python -m qorgpt.training
       - uses: actions/upload-artifact@v4
+        if: steps.train.outputs.paused == 'true'
+        with:
+          name: resume-${{ inputs.profile }}
+          overwrite: true
+          compression-level: 0
+          path: |
+            work/resume.pt*
+            work/tokenizer/
+            work/checkpoints/
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: steps.train.outputs.paused == 'false'
         with:
           name: qorgpt-cpu-${{ inputs.profile }}
           path: |
@@ -45,3 +99,26 @@ jobs:
             work/checkpoints/*/metrics.json
           if-no-files-found: error
           retention-days: 7
+
+  continue_training:
+    needs: train_cpu
+    if: needs.train_cpu.outputs.paused == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Continue from the uploaded checkpoint
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SESSIONS: ${{ inputs.sessions }}
+          PROFILE: ${{ inputs.profile }}
+        run: |
+          echo "Checkpoint run ID: $GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
+          if (( SESSIONS <= 1 )); then
+            echo "Session limit reached. Resume with this ID." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$GITHUB_REF_NAME" --jq .object.sha)" == "$GITHUB_SHA" ]]
+          gh workflow run train.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" \
+            -f profile="$PROFILE" -f sessions="$((SESSIONS - 1))" -f resume_run="$GITHUB_RUN_ID"

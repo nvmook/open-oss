@@ -10,8 +10,8 @@ TINY = dict(vocab_size=64, dim=32, layers=2, heads=4, kv_heads=2, ffn_dim=64, ma
 class ModelTest(unittest.TestCase):
     def test_forward_backward(self):
         import torch
-        from qorgpt.model import Luna
-        m = Luna(TINY)
+        from qorgpt.model import QorGPT
+        m = QorGPT(TINY)
         y = m(torch.randint(0, 64, (2, 8)))
         self.assertEqual(tuple(y.shape), (2, 8, 64))
         y.sum().backward()
@@ -19,8 +19,8 @@ class ModelTest(unittest.TestCase):
 
     def test_causal(self):
         import torch
-        from qorgpt.model import Luna
-        m = Luna(TINY).eval()
+        from qorgpt.model import QorGPT
+        m = QorGPT(TINY).eval()
         a = torch.randint(0, 64, (1, 10))
         b = a.clone()
         b[0, 6:] = (b[0, 6:] + 1) % 64
@@ -28,8 +28,8 @@ class ModelTest(unittest.TestCase):
 
     def test_kv_cache(self):
         import torch
-        from qorgpt.model import Luna
-        m = Luna(TINY).eval()
+        from qorgpt.model import QorGPT
+        m = QorGPT(TINY).eval()
         x = torch.randint(0, 64, (1, 12))
         full = m(x)
         _, cache = m(x[:, :5], use_cache=True)
@@ -40,9 +40,9 @@ class ModelTest(unittest.TestCase):
 
     def test_full_size_parameters(self):
         import torch  # noqa: F401
-        from qorgpt.model import Luna
+        from qorgpt.model import QorGPT
         cfg = load_config(smoke=False)["model"]
-        self.assertEqual(Luna(cfg).num_parameters(), 100_685_568)
+        self.assertEqual(QorGPT(cfg).num_parameters(), 100_685_568)
 
 
 class ParameterFormulaTest(unittest.TestCase):

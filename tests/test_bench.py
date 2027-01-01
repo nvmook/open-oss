@@ -58,22 +58,22 @@ class BenchTest(unittest.TestCase):
 
     def test_update_release(self):
         api = Api()
-        api.releases = [{"id": 1, "tag_name": "luna-v0.2", "draft": False, "html_url": "page",
+        api.releases = [{"id": 1, "tag_name": "qorgpt-oss-v0.2", "draft": False, "html_url": "page",
                          "upload_url": "upload{?name}",
                          "body": "intro\n\n## Бенчмарки\nold\n\nЭкспериментальная модель"}]
         api.blobs = {"benchmarks.json": json.dumps({"tasks": {"piqa": row(50)}}).encode(),
-                     "manifest.json": json.dumps({"files": {}}).encode(), "luna-0.2.pt": b"weights"}
+                     "manifest.json": json.dumps({"files": {}}).encode(), "qorgpt-oss-0.2.pt": b"weights"}
         gh = g.GitHub("t", "o/r", api)
         with tempfile.TemporaryDirectory() as d:
-            g.update_benchmarks(gh, "luna-v0.2", {"tasks": {"mbpp": row(1)}, "errors": {}}, d)
+            g.update_benchmarks(gh, "qorgpt-oss-v0.2", {"tasks": {"mbpp": row(1)}, "errors": {}}, d)
             with self.assertRaises(g.PublishError):
-                g.update_benchmarks(gh, "luna-v0.2", {"tasks": {}, "errors": {"x": "y"}}, d)
+                g.update_benchmarks(gh, "qorgpt-oss-v0.2", {"tasks": {}, "errors": {"x": "y"}}, d)
         body = api.releases[0]["body"]
         self.assertTrue(body.startswith("intro\n\n## Бенчмарки") and body.endswith("Экспериментальная модель"))
         self.assertIn("| piqa |", body)
         self.assertIn("| mbpp |", body)
         self.assertNotIn("old", body)
-        self.assertEqual(sorted(api.blobs), ["benchmarks.json", "luna-0.2.pt", "manifest.json"])
+        self.assertEqual(sorted(api.blobs), ["benchmarks.json", "manifest.json", "qorgpt-oss-0.2.pt"])
         self.assertIn("benchmarks.json", json.loads(api.blobs["manifest.json"])["files"])
 
     def test_table_keeps_partial_results(self):

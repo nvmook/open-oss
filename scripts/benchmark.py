@@ -20,11 +20,11 @@ try:
                     str(ROOT / "requirements-bench.txt")], check=True)
     import torch
     from qorgpt.evaluation import load_model
-    from qorgpt.model import Luna
+    from qorgpt.model import QorGPT
     from qorgpt.tokenizer import Tokenizer
     if args.model:
         data = torch.load(args.model, map_location="cpu", weights_only=True)
-        model = Luna(data["config"]["model"])
+        model = QorGPT(data["config"]["model"])
         model.load_state_dict(data["model"])
         model.to("cuda" if torch.cuda.is_available() else "cpu").eval()
     else:

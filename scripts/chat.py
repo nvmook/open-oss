@@ -15,8 +15,8 @@ a = ap.parse_args()
 tok = Tokenizer(a.tokenizer)
 # файл из релиза не имеет .sha256-соседа: сверьте его с manifest.json до запуска
 data = torch.load(a.model, map_location="cpu", weights_only=True)
-from qorgpt.model import Luna
-model = Luna(data["config"]["model"])
+from qorgpt.model import QorGPT
+model = QorGPT(data["config"]["model"])
 model.load_state_dict(data["model"])
 model.to("cuda" if torch.cuda.is_available() else "cpu").eval()
 history = [{"role": "system", "content": a.system}]

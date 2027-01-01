@@ -115,7 +115,7 @@ def build_manifest(files, work, limit=LIMIT):
     return manifest, uploads + [path]
 
 
-def publish(gh, files, work, tag="v0.1.0", name="QorGPT Luna 0.1.0", body="",
+def publish(gh, files, work, tag="v0.1.0", name="qorgpt-oss 0.1.0", body="",
             resume_published=False, limit=LIMIT, prerelease=False):
     """Draft -> upload -> скачать и сверить SHA256 -> publish. Ничего не удаляет и не заменяет."""
     gh.check_access()

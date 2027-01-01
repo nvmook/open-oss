@@ -48,7 +48,7 @@ try:
         "Лицензии и происхождение данных: docs/datasets.md. Права на коммерческое использование "
         "весов не проверены.",
         "SHA256 — в manifest.json. Части *.partNNN объединяются через cat."])
-    print("Релиз:", publish(gh, [dist / n for n in names], dist, a.tag, f"QorGPT {name} {version}", body=body,
+    print("Релиз:", publish(gh, [dist / n for n in names], dist, a.tag, f"{name} {version}", body=body,
                             prerelease=a.prerelease,
                             resume_published=a.resume_published))
 except PublishError as e:

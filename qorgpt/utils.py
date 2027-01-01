@@ -3,23 +3,19 @@ import hashlib, json, os, re, sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-MODEL_NAMES = ("Luna", "Terra", "Sol", "Astra")
 
 
 def model_info():
-    """Имя и номер модели из окружения (их задаёт workflow)."""
-    name = os.environ.get("QORGPT_MODEL_NAME") or "Luna"
+    """Единое имя проекта и версия модели."""
     version = os.environ.get("QORGPT_MODEL_VERSION") or "0.1.0"
-    if name not in MODEL_NAMES:
-        raise ValueError(f"модель должна быть одной из {MODEL_NAMES}")
     if not re.fullmatch(r"\d{1,3}(\.\d{1,3}){0,2}", version):
         raise ValueError("номер модели: например 0.1, 1 или 1.1")
-    return name, version
+    return "qorgpt-oss", version
 
 
-def model_id(name=None, version=None) -> str:
+def model_id() -> str:
     n, v = model_info()
-    return f"{(name or n).lower()}-{version or v}"
+    return f"{n}-{v}"
 
 
 def work_dir() -> Path:
@@ -60,7 +56,7 @@ def load_config(smoke=None) -> dict:
     import yaml
     def read(n):
         return yaml.safe_load((ROOT / "configs" / n).read_text(encoding="utf-8"))
-    cfg = read("luna_0.1.0.yaml")
+    cfg = read("model.yaml")
     cfg["pretraining"], cfg["sft"] = read("pretraining.yaml"), read("sft.yaml")
     if smoke is None:
         smoke = os.environ.get("QORGPT_SMOKE") == "1"

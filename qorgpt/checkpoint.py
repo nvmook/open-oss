@@ -42,7 +42,7 @@ def verify(path):
     return path.exists() and _side(path).exists() and sha256_file(path) == _side(path).read_text().strip()
 
 
-def load(path, map_location="cpu"):
+def load(path, map_location="cpu", *, weights_only=False):
     """Возвращает None, если checkpoint ещё нет; ошибка, если есть только повреждённые."""
     path = Path(path)
     cands = [path, path.with_suffix(".prev.pt")]
@@ -50,7 +50,7 @@ def load(path, map_location="cpu"):
         if verify(p):
             if p != path:
                 print(f"ВНИМАНИЕ: {path.name} повреждён/отсутствует, беру {p.name}", flush=True)
-            return torch.load(p, map_location=map_location, weights_only=False)
+            return torch.load(p, map_location=map_location, weights_only=weights_only)
     if any(p.exists() for p in cands):
         raise RuntimeError(f"checkpoint {path} повреждён (SHA256). Обучение не начинается заново молча.")
     return None

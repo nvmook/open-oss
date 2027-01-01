@@ -1,5 +1,7 @@
 """Single-process CPU training on GitHub Actions."""
 import math
+import os
+import time
 import random
 
 import torch
@@ -9,9 +11,9 @@ from . import checkpoint
 from .actions import require_actions
 from .dataset import PretrainData, SftData, collate, iter_local, to_messages
 from .export import export_weights
-from .model import Luna
+from .model import QorGPT
 from .tokenizer import Tokenizer, train_tokenizer
-from .utils import load_config, log, work_dir, write_json
+from .utils import load_config, log, sha256_file, work_dir, write_json
 
 
 def lr_factor(step, total, warmup, min_ratio):
@@ -53,7 +55,19 @@ def examples(rows, tok, length, stage):
     return samples
 
 
-def fit(model, train, val, cfg, stage):
+def pause_due():
+    return time.time() >= float(os.getenv("QORGPT_DEADLINE", "inf"))
+
+
+def fingerprint(w, cfg):
+    files = [w / "tokenizer/tokenizer.model"]
+    if not cfg["smoke"]:
+        files.extend(sorted(p for p in (w / "data").rglob("*") if p.suffix in {".bin", ".npy"}))
+    return {"commit": os.getenv("GITHUB_SHA"), "config": cfg,
+            "files": {str(p.relative_to(w)): sha256_file(p) for p in files}}
+
+
+def fit(model, train, val, cfg, stage, signature, state=None):
     require_actions()
     t = cfg[stage]["train"]
     batch, micro = t["batch"], t["micro_batch"]
@@ -67,10 +81,30 @@ def fit(model, train, val, cfg, stage):
     out = work_dir() / "checkpoints" / stage
     out.mkdir(parents=True, exist_ok=True)
     step, best = 0, math.inf
+    first_epoch = offset = 0
+    if state is not None:
+        model.load_state_dict(state["model"])
+        opt.load_state_dict(state["optimizer"])
+        torch.set_rng_state(state["torch_rng"])
+        first_epoch, offset = state["epoch"], state["offset"]
+        step, best = state["step"], state["best"]
+        # Replay only the deterministic permutations, never the gradient steps.
+        for _ in range(first_epoch):
+            rng.shuffle(order)
+        log(f"{stage} resume step={step}/{total}")
     model.train()
-    for epoch in range(epochs):
+    for epoch in range(first_epoch, epochs):
         rng.shuffle(order)
-        for start in range(0, len(train), batch):
+        for start in range(offset, len(train), batch):
+            if pause_due():
+                checkpoint.save({
+                    "signature": signature, "stage": stage, "epoch": epoch,
+                    "offset": start, "step": step, "best": best,
+                    "model": model.state_dict(), "optimizer": opt.state_dict(),
+                    "torch_rng": torch.get_rng_state(),
+                }, work_dir() / "resume.pt", keep_previous=False)
+                log(f"{stage} paused step={step}/{total}")
+                return False
             group = [train[j] for j in order[start:start + batch]]
             count = sum(int((y != -100).sum()) for _, y in group)
             opt.zero_grad(set_to_none=True)
@@ -82,6 +116,7 @@ def fit(model, train, val, cfg, stage):
                 step, total, min(t["warmup"], max(1, total // 5)), t["min_lr"] / t["lr"])
             opt.step()
             step += 1
+        offset = 0
         loss = validate(model, val, t["eval_batches"], micro)
         if not math.isfinite(loss):
             raise RuntimeError("Некорректный validation loss")
@@ -91,7 +126,8 @@ def fit(model, train, val, cfg, stage):
             checkpoint.save({"model": model.state_dict(), "config": cfg},
                             out / "final.pt", keep_previous=False)
         write_json(out / "metrics.json", {"steps": step, "val_loss": loss, "best_val_loss": best})
-    model.load_state_dict(checkpoint.load(out / "final.pt")["model"])
+    model.load_state_dict(checkpoint.load(out / "final.pt", weights_only=True)["model"])
+    return True
 
 
 def mini_data(cfg):
@@ -102,6 +138,9 @@ def mini_data(cfg):
     val, train = rows[:split], rows[split:]
     folder = work_dir() / "tokenizer"
     folder.mkdir(parents=True, exist_ok=True)
+    if (folder / "tokenizer.model").exists():
+        cfg["model"]["vocab_size"] = Tokenizer(folder / "tokenizer.model").vocab_size
+        return train, val
     corpus = folder / "corpus.txt"
     corpus.write_text("\n".join(m["content"] for row in train for m in row), encoding="utf-8")
     mc = cfg["model"]
@@ -122,9 +161,17 @@ def main():
         rows = mini_data(cfg)
     elif Tokenizer(w / "tokenizer/tokenizer.model").vocab_size != mc["vocab_size"]:
         raise ValueError("Размер словаря не совпадает с конфигом")
-    model = Luna(mc).cpu()
+    signature = fingerprint(w, cfg)
+    state = checkpoint.load(w / "resume.pt", weights_only=True)
+    if os.getenv("RESUME_RUN") and state is None:
+        raise RuntimeError("Отсутствует контрольная точка")
+    if state is not None and state["signature"] != signature:
+        raise RuntimeError("Изменились версия кода, конфигурация или данные")
+    model = QorGPT(mc).cpu()
     log(f"CPU | {model.num_parameters():,} parameters")
     for stage in ("pretraining", "sft"):
+        if state is not None and state["stage"] != stage:
+            continue
         if cfg["smoke"]:
             tok = Tokenizer(w / "tokenizer/tokenizer.model")
             samples = [examples(part, tok, mc["max_seq_len"], stage) for part in rows]
@@ -135,9 +182,16 @@ def main():
             samples = [SftData(w / "data/sft", split) for split in ("train", "val")]
         if not all(map(len, samples)):
             raise ValueError("Пустая обучающая или проверочная выборка")
-        fit(model, *samples, cfg, stage)
+        if not fit(model, *samples, cfg, stage, signature, state):
+            return False
+        state = None
+    if state is not None:
+        raise RuntimeError("Неизвестный этап обучения")
     export_weights()
+    return True
 
 
 if __name__ == "__main__":
-    main()
+    finished = main()
+    with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+        print(f"paused={str(not finished).lower()}", file=out)
