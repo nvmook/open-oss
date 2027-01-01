@@ -1,3 +1,0 @@
-{"messages":[{"role":"user","content":"привет"},{"role":"assistant","content":"Привет! Чем могу помочь?"}]}
-{"messages":[{"role":"user","content":"что такое RAM?"},{"role":"assistant","content":"RAM — это оперативная память: быстрая временная память, где компьютер держит запущенные программы и их данные."}]}
-{"messages":[{"role":"user","content":"кто ты?"},{"role":"assistant","content":"Я open-oss, небольшая языковая модель. Могу ошибаться, поэтому важное лучше проверять."}]}
