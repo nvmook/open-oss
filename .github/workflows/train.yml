@@ -2,24 +2,32 @@ name: Train CPU
 on:
   workflow_dispatch:
     inputs:
-      profile:
-        description: "mini — bundled examples, configured — datasets from configs (adjust quotas first)"
+      version:
+        description: "Версия модели (например 0.1, 1, 1.1)"
+        type: string
+        required: true
+        default: "0.1"
+      release_type:
+        description: "Тип релиза"
         type: choice
-        options: [mini, configured]
-        default: mini
+        options: [prerelease, release]
+        default: prerelease
         required: true
       sessions:
-        description: "Maximum sessions including this one (1–20)"
+        description: "Лимит сессий, включая текущую (1–20)"
         type: number
         default: 3
         required: true
       resume_run:
-        description: "Previous paused run ID (blank for a new training)"
+        description: "ID предыдущего запуска (для нового обучения оставить пустым)"
         type: string
         required: false
 permissions:
   actions: read
   contents: read
+env:
+  QORGPT_MODEL_VERSION: ${{ inputs.version }}
+  QORGPT_RELEASE_TYPE: ${{ inputs.release_type }}
 jobs:
   train_cpu:
     outputs:
@@ -27,7 +35,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 350
     env:
-      QORGPT_SMOKE: ${{ inputs.profile == 'mini' && '1' || '0' }}
+      QORGPT_SMOKE: '0'
       RESUME_RUN: ${{ inputs.resume_run }}
       OMP_NUM_THREADS: "2"
       MKL_NUM_THREADS: "2"
@@ -39,6 +47,8 @@ jobs:
         run: |
           [[ "$SESSIONS" =~ ^([1-9]|1[0-9]|20)$ ]]
           [[ "$GITHUB_REF_TYPE" == branch ]]
+          [[ "$QORGPT_MODEL_VERSION" =~ ^[0-9]{1,3}([.][0-9]{1,3}){0,2}$ ]]
+          [[ "$QORGPT_RELEASE_TYPE" == prerelease || "$QORGPT_RELEASE_TYPE" == release ]]
           echo "QORGPT_DEADLINE=$(($(date +%s) + 310 * 60))" >> "$GITHUB_ENV"
           if [[ -n "$RESUME_RUN" ]]; then
             [[ "$RESUME_RUN" =~ ^[0-9]+$ ]]
@@ -55,7 +65,7 @@ jobs:
       - uses: actions/download-artifact@v4
         if: inputs.resume_run != ''
         with:
-          name: resume-${{ inputs.profile }}
+          name: resume-v${{ inputs.version }}-${{ inputs.release_type }}
           path: work
           run-id: ${{ inputs.resume_run }}
           github-token: ${{ github.token }}
@@ -64,16 +74,13 @@ jobs:
           python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
           python -m pip install -r requirements.txt
           python -c "import torch; assert torch.version.cuda is None and torch.version.hip is None"
-      - name: Prepare configured tokenizer
-        if: inputs.profile == 'configured'
+      - name: Prepare tokenizer
         run: python scripts/train_tokenizer.py
       - uses: actions/cache@v4
-        if: inputs.profile == 'configured'
         with:
           path: work/data
           key: cpu-data-${{ github.sha }}-${{ hashFiles('work/tokenizer/tokenizer.model') || github.run_id }}
-      - name: Prepare configured datasets
-        if: inputs.profile == 'configured'
+      - name: Prepare datasets
         run: python scripts/prepare_data.py
       - name: Pretrain, fine-tune and export
         id: train
@@ -81,7 +88,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: steps.train.outputs.paused == 'true'
         with:
-          name: resume-${{ inputs.profile }}
+          name: resume-v${{ inputs.version }}-${{ inputs.release_type }}
           overwrite: true
           compression-level: 0
           path: |
@@ -93,7 +100,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: steps.train.outputs.paused == 'false'
         with:
-          name: qorgpt-cpu-${{ inputs.profile }}
+          name: qorgpt-oss-v${{ inputs.version }}
           path: |
             work/dist/
             work/checkpoints/*/metrics.json
@@ -112,7 +119,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SESSIONS: ${{ inputs.sessions }}
-          PROFILE: ${{ inputs.profile }}
         run: |
           echo "Checkpoint run ID: $GITHUB_RUN_ID" >> "$GITHUB_STEP_SUMMARY"
           if (( SESSIONS <= 1 )); then
@@ -121,4 +127,39 @@ jobs:
           fi
           [[ "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$GITHUB_REF_NAME" --jq .object.sha)" == "$GITHUB_SHA" ]]
           gh workflow run train.yml --repo "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" \
-            -f profile="$PROFILE" -f sessions="$((SESSIONS - 1))" -f resume_run="$GITHUB_RUN_ID"
+            -f version="$QORGPT_MODEL_VERSION" -f release_type="$QORGPT_RELEASE_TYPE" -f sessions="$((SESSIONS - 1))" -f resume_run="$GITHUB_RUN_ID"
+
+  publish:
+    needs: train_cpu
+    if: needs.train_cpu.outputs.paused == 'false'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: qorgpt-oss-v${{ inputs.version }}
+          path: work
+      - name: Publish completed CPU model
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="qorgpt-oss-v$QORGPT_MODEL_VERSION"
+          mid="qorgpt-oss-$QORGPT_MODEL_VERSION"
+          files=("work/dist/$mid.pt" "work/dist/$mid.safetensors" work/dist/{config.json,tokenizer.model,tokenizer_config.json})
+          for f in "${files[@]}"; do test -s "$f"; done
+          jq -e --arg v "$QORGPT_MODEL_VERSION" '.version == $v and .smoke == false' work/dist/config.json
+          jq -s -e 'if length == 2 and all(.[]; .steps > 0 and (.best_val_loss | type == "number")) then {pretraining: .[0], sft: .[1]} else error("Invalid metrics") end' \
+            work/checkpoints/{pretraining,sft}/metrics.json > metrics.json
+          flags=()
+          case "$QORGPT_RELEASE_TYPE" in
+            prerelease) flags+=(--prerelease) ;;
+            release) ;;
+            *) exit 1 ;;
+          esac
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "qorgpt-oss $QORGPT_MODEL_VERSION" "${flags[@]}" \
+            --notes "CPU training: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            "${files[@]}" metrics.json

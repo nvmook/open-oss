@@ -58,3 +58,18 @@ def test_resume_inside_second_epoch(tmp_path, monkeypatch):
     resumed = model()
     assert tr.fit(resumed, *args, state)
     assert torch.equal(reference.weight, resumed.weight)
+
+
+def test_release_inputs_and_continuation():
+    import yaml
+    workflow = yaml.safe_load((ROOT / ".github/workflows/train.yml").read_text())
+    inputs = workflow[True]["workflow_dispatch"]["inputs"]
+    assert set(inputs) == {"version", "release_type", "sessions", "resume_run"}
+    assert inputs["version"]["default"] == "0.1"
+    assert inputs["release_type"]["options"] == ["prerelease", "release"]
+    jobs = workflow["jobs"]
+    dispatch = jobs["continue_training"]["steps"][-1]["run"]
+    assert '-f version="$QORGPT_MODEL_VERSION"' in dispatch
+    assert '-f release_type="$QORGPT_RELEASE_TYPE"' in dispatch
+    assert jobs["publish"]["if"] == "needs.train_cpu.outputs.paused == 'false'"
+    assert jobs["train_cpu"]["env"]["QORGPT_SMOKE"] == "0"
