@@ -37,8 +37,6 @@ jobs:
     env:
       QORGPT_SMOKE: '0'
       RESUME_RUN: ${{ inputs.resume_run }}
-      OMP_NUM_THREADS: "2"
-      MKL_NUM_THREADS: "2"
     steps:
       - name: Validate request and reserve 40 minutes for saving
         env:
@@ -84,7 +82,12 @@ jobs:
         run: python scripts/prepare_data.py
       - name: Pretrain, fine-tune and export
         id: train
-        run: python -m qorgpt.training
+        run: |
+          threads=$(env -u OMP_NUM_THREADS -u OMP_THREAD_LIMIT nproc)
+          export OMP_NUM_THREADS="$threads" MKL_NUM_THREADS="$threads"
+          echo "Training on $threads logical CPUs"
+          python -c 'import torch, os; print("PyTorch threads:", torch.get_num_threads()); assert torch.get_num_threads() == int(os.environ["OMP_NUM_THREADS"])'
+          python -m qorgpt.training
       - uses: actions/upload-artifact@v4
         if: steps.train.outputs.paused == 'true'
         with:
