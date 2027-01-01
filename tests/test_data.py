@@ -56,14 +56,14 @@ class DataTest(unittest.TestCase):
     def test_real_pretraining_config(self):
         cfg = load_config(smoke=False)["pretraining"]["data"]
         quotas = dict(zip([s["name"] for s in cfg["sources"]], ds.token_quotas(cfg["train_tokens"], cfg["sources"])))
-        self.assertEqual(sum(quotas.values()), 2_000_000_000)
-        self.assertEqual(quotas["fineweb"], 500_000_000)
-        self.assertEqual(quotas["web_ru"] + quotas["wiki_ru"], 550_000_000)
-        self.assertEqual(quotas["code_csn"] + quotas["code_gh"], 250_000_000)
-        self.assertEqual(quotas["math_web"], 250_000_000)
-        self.assertEqual(sum(v for k, v in quotas.items() if k.startswith("edu_")), 200_000_000)
-        self.assertEqual(quotas["chat_en"] + quotas["chat_ru"], 150_000_000)
-        self.assertEqual(quotas["logic_en"] + quotas["logic_ru"], 100_000_000)
+        self.assertEqual(sum(quotas.values()), 600_000_000)
+        millions = {
+            "fineweb": 150, "web_ru": 105, "wiki_ru": 60,
+            "code_csn": 12, "code_gh": 63, "math_web": 75,
+            "edu_en_stanford": 18, "edu_en_openstax": 12, "edu_ru": 30,
+            "chat_en": 18, "chat_ru": 27, "logic_en": 15, "logic_ru": 15,
+        }
+        self.assertEqual(quotas, {k: v * 1_000_000 for k, v in millions.items()})
         for s in cfg["sources"]:
             self.assertTrue(s.get("field") or s.get("format") == "chat", s["name"])
 

@@ -23,7 +23,7 @@ class ScriptsTest(unittest.TestCase):
                       "tokenizer.model", "tokenizer_config.json", "config.json", "evaluation.txt"):
                 (dist / n).write_bytes(n.encode())
             write_json(dist / "gguf_report.json", {"files": {"f16": {"ok": True}, "q8_0": {"ok": True}}})
-            write_json(dist / "evaluation.json", {"parameters": 100685568, "pretraining": {"val_loss": 3.0},
+            write_json(dist / "evaluation.json", {"parameters": 30000000, "pretraining": {"val_loss": 3.0},
                                                   "sft": {"best_val_loss": 2.0}})
             write_json(dist / "benchmarks.json", {"tasks": {"piqa": {
                 "metric": "acc_norm", "value": 52.72, "stderr": 1.16, "chance": 50}}})

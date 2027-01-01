@@ -42,7 +42,7 @@ class ModelTest(unittest.TestCase):
         import torch  # noqa: F401
         from qorgpt.model import QorGPT
         cfg = load_config(smoke=False)["model"]
-        self.assertEqual(QorGPT(cfg).num_parameters(), 100_685_568)
+        self.assertEqual(QorGPT(cfg).num_parameters(), 30_000_000)
 
 
 class ParameterFormulaTest(unittest.TestCase):
@@ -51,4 +51,4 @@ class ParameterFormulaTest(unittest.TestCase):
         hd = c["dim"] // c["heads"]
         layer = 2 * c["dim"] * c["dim"] + 2 * c["dim"] * c["kv_heads"] * hd \
             + 3 * c["dim"] * c["ffn_dim"] + 2 * c["dim"]
-        self.assertEqual(c["vocab_size"] * c["dim"] + c["layers"] * layer + c["dim"], 100_685_568)
+        self.assertEqual(c["vocab_size"] * c["dim"] + c["layers"] * layer + c["dim"], 30_000_000)

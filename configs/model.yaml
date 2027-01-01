@@ -4,11 +4,11 @@ project: QorGPT
 seed: 1337
 model:
   vocab_size: 16384
-  dim: 768
+  dim: 384
   layers: 14
   heads: 12
   kv_heads: 4
-  ffn_dim: 2048
+  ffn_dim: 1128
   max_seq_len: 1024
   rope_theta: 10000.0
   norm_eps: 1.0e-5
