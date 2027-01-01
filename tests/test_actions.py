@@ -73,3 +73,28 @@ def test_release_inputs_and_continuation():
     assert '-f release_type="$QORGPT_RELEASE_TYPE"' in dispatch
     assert jobs["publish"]["if"] == "needs.train_cpu.outputs.paused == 'false'"
     assert jobs["train_cpu"]["env"]["QORGPT_SMOKE"] == "0"
+
+
+@pytest.mark.parametrize("stage", ["pretraining", "sft"])
+def test_periodic_logging(stage, tmp_path, monkeypatch, capsys):
+    import torch
+    from qorgpt import training as tr
+
+    monkeypatch.setenv("QORGPT_WORK", str(tmp_path))
+    monkeypatch.setattr(tr, "require_actions", lambda: None)
+    monkeypatch.setattr(tr, "pause_due", lambda: False)
+    settings = dict(batch=1, micro_batch=1, lr=.01, min_lr=.001, warmup=1,
+                    grad_clip=1., grad_checkpointing=False, weight_decay=0.,
+                    eval_batches=1, eval_every=40, log_every=20)
+    rows = [(torch.tensor([1, 2]), torch.tensor([-100, 2]))] * 43
+    cfg = {"seed": 1, stage: {"train": settings}}
+    with patch.object(tr, "sample_text") as sample:
+        assert tr.fit(torch.nn.Embedding(3, 3), rows, rows, cfg, stage, {}, tok=object())
+        assert sample.call_count == 2
+    lines = capsys.readouterr().out.splitlines()
+    train = [line for line in lines if " grad_norm=" in line]
+    assert len(train) == 3
+    for step, line in zip((20, 40, 43), train):
+        assert f"step={step}/43" in line and f"tokens={step}/43" in line
+        assert all(key in line for key in ("loss=", "lr=", "tok/s", "CPU=", "RAM=", "ETA="))
+    assert sum("val_loss=" in line and "perplexity=" in line for line in lines) == 2

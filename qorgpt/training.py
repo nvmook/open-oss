@@ -4,6 +4,7 @@ import os
 import time
 import random
 
+import psutil
 import torch
 import torch.nn.functional as F
 
@@ -11,6 +12,7 @@ from . import checkpoint
 from .actions import require_actions
 from .dataset import PretrainData, SftData, collate, iter_local, to_messages
 from .export import export_weights
+from .generation import generate
 from .model import QorGPT
 from .tokenizer import Tokenizer, train_tokenizer
 from .utils import load_config, log, sha256_file, work_dir, write_json
@@ -67,7 +69,27 @@ def fingerprint(w, cfg):
             "files": {str(p.relative_to(w)): sha256_file(p) for p in files}}
 
 
-def fit(model, train, val, cfg, stage, signature, state=None):
+def sample_text(model, tok, stage):
+    if stage == "pretraining":
+        prompt = "Москва — это"
+        ids = [tok.bos_id] + tok.encode(prompt)
+    else:
+        prompt = "Что такое компьютер?"
+        ids = tok.chat_prompt([{"role": "user", "content": prompt}])
+    result = generate(model, ids, max_new_tokens=40, temperature=0,
+                      eos_ids=(tok.eos_id, tok.im_end), stop_on_loop=True)
+    log(f"[{stage}] prompt={prompt!r} sample={tok.decode(result)!r}")
+
+
+def target_count(data):
+    if isinstance(data, PretrainData):
+        return len(data) * data.seq
+    if isinstance(data, SftData):
+        return int(data.ntargets.sum())
+    return sum(int((y != -100).sum()) for _, y in data)
+
+
+def fit(model, train, val, cfg, stage, signature, state=None, tok=None):
     require_actions()
     t = cfg[stage]["train"]
     batch, micro = t["batch"], t["micro_batch"]
@@ -81,11 +103,16 @@ def fit(model, train, val, cfg, stage, signature, state=None):
     out = work_dir() / "checkpoints" / stage
     out.mkdir(parents=True, exist_ok=True)
     step, best = 0, math.inf
+    log_every = t.get("log_every", 20)
+    eval_every = t.get("eval_every", total)
+    token_goal = epochs * target_count(train)
+    tokens = 0
     first_epoch = offset = 0
     if state is not None:
         model.load_state_dict(state["model"])
         opt.load_state_dict(state["optimizer"])
         torch.set_rng_state(state["torch_rng"])
+        tokens = state["tokens"]
         first_epoch, offset = state["epoch"], state["offset"]
         step, best = state["step"], state["best"]
         # Replay only the deterministic permutations, never the gradient steps.
@@ -93,13 +120,17 @@ def fit(model, train, val, cfg, stage, signature, state=None):
             rng.shuffle(order)
         log(f"{stage} resume step={step}/{total}")
     model.train()
+    window_loss = window_tokens = 0
+    window_step = step
+    started = time.monotonic()
+    psutil.cpu_percent()
     for epoch in range(first_epoch, epochs):
         rng.shuffle(order)
         for start in range(offset, len(train), batch):
             if pause_due():
                 checkpoint.save({
                     "signature": signature, "stage": stage, "epoch": epoch,
-                    "offset": start, "step": step, "best": best,
+                    "offset": start, "step": step, "tokens": tokens, "best": best,
                     "model": model.state_dict(), "optimizer": opt.state_dict(),
                     "torch_rng": torch.get_rng_state(),
                 }, work_dir() / "resume.pt", keep_previous=False)
@@ -110,22 +141,47 @@ def fit(model, train, val, cfg, stage, signature, state=None):
             opt.zero_grad(set_to_none=True)
             for i in range(0, len(group), micro):
                 x, y = collate(group[i:i + micro])
-                (loss_sum(model, x, y) / count).backward()
-            torch.nn.utils.clip_grad_norm_(model.parameters(), t["grad_clip"], error_if_nonfinite=True)
+                batch_loss = loss_sum(model, x, y)
+                window_loss += batch_loss.detach().item()
+                (batch_loss / count).backward()
+            norm = torch.nn.utils.clip_grad_norm_(model.parameters(), t["grad_clip"], error_if_nonfinite=True)
             opt.param_groups[0]["lr"] = t["lr"] * lr_factor(
                 step, total, min(t["warmup"], max(1, total // 5)), t["min_lr"] / t["lr"])
             opt.step()
             step += 1
+            tokens += count
+            window_tokens += count
+            evaluate = step % eval_every == 0 or start + batch >= len(train)
+            if step % log_every == 0 or evaluate:
+                elapsed = max(time.monotonic() - started, 1e-9)
+                eta = elapsed * (total - step) / (step - window_step)
+                ram = psutil.virtual_memory()
+                log(f"[{stage}] epoch={epoch+1}/{epochs} step={step}/{total} "
+                    f"({100*step/total:.2f}%) loss={window_loss/window_tokens:.4f} "
+                    f"lr={opt.param_groups[0]['lr']:.3e} grad_norm={norm.item():.4f} "
+                    f"tokens={tokens:,}/{token_goal:,} speed={window_tokens/elapsed:,.1f} tok/s "
+                    f"CPU={psutil.cpu_percent():.1f}% RAM={(ram.total-ram.available)/2**30:.1f}"
+                    f"/{ram.total/2**30:.1f} GiB ETA={int(eta//3600)}h{int(eta//60%60):02d}m")
+                window_step = step
+                window_loss = window_tokens = 0
+                started = time.monotonic()
+            if evaluate:
+                loss = validate(model, val, t["eval_batches"], micro)
+                if not math.isfinite(loss):
+                    raise RuntimeError("Некорректный validation loss")
+                ppl = math.exp(loss) if loss < 709 else math.inf
+                log(f"[{stage}] step={step}/{total} val_loss={loss:.4f} perplexity={ppl:.2f}")
+                if tok is not None:
+                    sample_text(model, tok, stage)
+                if loss < best:
+                    best = loss
+                    checkpoint.save({"model": model.state_dict(), "config": cfg},
+                                    out / "final.pt", keep_previous=False)
+                write_json(out / "metrics.json", {"steps": step, "tokens": tokens,
+                           "val_loss": loss, "best_val_loss": best})
+                started = time.monotonic()
+                psutil.cpu_percent()
         offset = 0
-        loss = validate(model, val, t["eval_batches"], micro)
-        if not math.isfinite(loss):
-            raise RuntimeError("Некорректный validation loss")
-        log(f"{stage} CPU epoch={epoch+1} step={step}/{total} val_loss={loss:.4f}")
-        if loss < best:
-            best = loss
-            checkpoint.save({"model": model.state_dict(), "config": cfg},
-                            out / "final.pt", keep_previous=False)
-        write_json(out / "metrics.json", {"steps": step, "val_loss": loss, "best_val_loss": best})
     model.load_state_dict(checkpoint.load(out / "final.pt", weights_only=True)["model"])
     return True
 
@@ -159,7 +215,8 @@ def main():
     w = work_dir()
     if cfg["smoke"]:
         rows = mini_data(cfg)
-    elif Tokenizer(w / "tokenizer/tokenizer.model").vocab_size != mc["vocab_size"]:
+    tok = Tokenizer(w / "tokenizer/tokenizer.model")
+    if tok.vocab_size != mc["vocab_size"]:
         raise ValueError("Размер словаря не совпадает с конфигом")
     signature = fingerprint(w, cfg)
     state = checkpoint.load(w / "resume.pt", weights_only=True)
@@ -173,7 +230,6 @@ def main():
         if state is not None and state["stage"] != stage:
             continue
         if cfg["smoke"]:
-            tok = Tokenizer(w / "tokenizer/tokenizer.model")
             samples = [examples(part, tok, mc["max_seq_len"], stage) for part in rows]
         elif stage == "pretraining":
             samples = [PretrainData(w / "data/pretrain", split, mc["max_seq_len"])
@@ -182,7 +238,7 @@ def main():
             samples = [SftData(w / "data/sft", split) for split in ("train", "val")]
         if not all(map(len, samples)):
             raise ValueError("Пустая обучающая или проверочная выборка")
-        if not fit(model, *samples, cfg, stage, signature, state):
+        if not fit(model, *samples, cfg, stage, signature, state, tok):
             return False
         state = None
     if state is not None:
