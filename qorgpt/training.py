@@ -206,8 +206,21 @@ def mini_data(cfg):
     return train, val
 
 
+def configure_cpu_threads():
+    requested = int(os.environ.get("OMP_NUM_THREADS", torch.get_num_threads()))
+    try:
+        torch.set_num_threads(requested)
+    except RuntimeError as exc:
+        log(f"Warning: cannot set PyTorch thread count: {exc}")
+    actual = torch.get_num_threads()
+    log(f"PyTorch threads: {actual} (requested {requested})")
+    if actual != requested:
+        log(f"Warning: continuing with {actual} CPU threads")
+
+
 def main():
     require_actions()
+    configure_cpu_threads()
     torch.set_default_device("cpu")
     cfg = load_config()
     torch.manual_seed(cfg["seed"])

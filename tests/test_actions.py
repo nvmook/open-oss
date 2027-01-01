@@ -98,3 +98,16 @@ def test_periodic_logging(stage, tmp_path, monkeypatch, capsys):
         assert f"step={step}/43" in line and f"tokens={step}/43" in line
         assert all(key in line for key in ("loss=", "lr=", "tok/s", "CPU=", "RAM=", "ETA="))
     assert sum("val_loss=" in line and "perplexity=" in line for line in lines) == 2
+
+
+def test_thread_limit_does_not_abort_training(monkeypatch, capsys):
+    from qorgpt import training as tr
+
+    monkeypatch.setenv("OMP_NUM_THREADS", "4")
+    with patch.object(tr.torch, "set_num_threads") as set_threads, \
+            patch.object(tr.torch, "get_num_threads", return_value=2):
+        tr.configure_cpu_threads()
+        set_threads.assert_called_once_with(4)
+    assert "continuing with 2 CPU threads" in capsys.readouterr().out
+    workflow = (ROOT / ".github/workflows/train.yml").read_text()
+    assert "assert torch.get_num_threads()" not in workflow
